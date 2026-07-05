@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Google Maps Geocoder</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", system-ui, sans-serif;
+      background: #f0f2f5;
+      color: #202124;
+      min-height: 100vh;
+    }
+    header {
+      background: #fff;
+      border-bottom: 1px solid #dadce0;
+      padding: 16px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    header h1 { font-size: 1.2rem; }
+    header a { color: #1a73e8; text-decoration: none; font-size: .9rem; }
+    main { max-width: 760px; margin: 32px auto; padding: 0 20px; }
+    .banner {
+      padding: 14px 18px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+      font-size: .95rem;
+    }
+    .banner.success { background: #e6f4ea; color: #137333; }
+    .banner.error { background: #fce8e6; color: #c5221f; }
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 20px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.08);
+    }
+    .card h2 { font-size: 1rem; margin-bottom: 16px; color: #202124; }
+    .card p { color: #5f6368; font-size: .9rem; margin-bottom: 16px; line-height: 1.5; }
+    label.file-label {
+      display: inline-block;
+      padding: 10px 20px;
+      background: #1a73e8;
+      color: #fff;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: .95rem;
+    }
+    label.file-label:hover { background: #174ea6; }
+    input[type=file] { display: none; }
+    #filename { margin-top: 12px; color: #1a73e8; font-size: .9rem; }
+    .checkbox { display: flex; align-items: center; gap: 8px; margin: 16px 0; font-size: .9rem; color: #5f6368; }
+    button.primary {
+      padding: 12px 24px;
+      background: #1a73e8;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary:hover { background: #174ea6; }
+    button.primary:disabled { background: #dadce0; cursor: not-allowed; }
+    .download-btn {
+      display: inline-block;
+      padding: 12px 24px;
+      background: #137333;
+      color: #fff;
+      border-radius: 8px;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: .95rem;
+    }
+    .download-btn:hover { background: #0d652d; }
+    .note { font-size: .85rem; color: #80868b; margin-top: 8px; }
+    .steps { display: grid; gap: 16px; }
+    .badge {
+      display: inline-block;
+      background: #e8f0fe;
+      color: #174ea6;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: .75rem;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Google Maps Address Dashboard</h1>
+    <a href="{{ url_for('logout') }}">Sign out ({{ username }})</a>
+  </header>
+
+  <main>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% for category, message in messages %}
+        <div class="banner {{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+
+    <div class="steps">
+      <div class="card">
+        <span class="badge">STEP 1</span>
+        <h2>Import CSV</h2>
+        <p>Upload a CSV with latitude and longitude columns (headers optional). Max {{ max_rows }} rows per upload.</p>
+        <form method="post" action="{{ url_for('process') }}" enctype="multipart/form-data" id="upload-form">
+          <label class="file-label" for="csv_file">Choose Import File</label>
+          <input type="file" id="csv_file" name="csv_file" accept=".csv" required>
+          <div id="filename">No file selected</div>
+
+          {% if not is_render %}
+          <label class="checkbox">
+            <input type="checkbox" name="use_scraping" checked>
+            Scrape Google Maps for links (slower, desktop mode)
+          </label>
+          {% else %}
+          <p class="note">Cloud mode uses Google API (if set) and OpenStreetMap for addresses.</p>
+          {% endif %}
+
+          {% if has_api_key %}
+          <p class="note">Google Maps API key detected — faster geocoding enabled.</p>
+          {% endif %}
+
+          <br>
+          <button type="submit" class="primary" id="submit-btn" disabled>Process &amp; Export</button>
+        </form>
+      </div>
+
+      {% if session.get('download_path') %}
+      <div class="card">
+        <span class="badge">STEP 2</span>
+        <h2>Download Excel File</h2>
+        <p>Your file with {{ session.get('row_count', 0) }} address(es) and clickable Google Maps links is ready.</p>
+        <a class="download-btn" href="{{ url_for('download') }}">Download Excel (.xlsx)</a>
+        <p class="note">Open in Excel and click "Open in Google Maps" in column B.</p>
+      </div>
+      {% endif %}
+    </div>
+  </main>
+
+  <script>
+    const fileInput = document.getElementById('csv_file');
+    const filename = document.getElementById('filename');
+    const submitBtn = document.getElementById('submit-btn');
+    const form = document.getElementById('upload-form');
+
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files.length) {
+        filename.textContent = fileInput.files[0].name;
+        submitBtn.disabled = false;
+      } else {
+        filename.textContent = 'No file selected';
+        submitBtn.disabled = true;
+      }
+    });
+
+    form.addEventListener('submit', () => {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Processing… please wait';
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+__pycache__/
+*.py[cod]
+*.pyo
+.env
+.env.*
+.venv/
+venv/
+env/
+
+# Generated output files
+*.xlsx
+*_geocoded_*.csv
+geocoded_addresses.csv
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Playwright
+.playwright/
+
+# Temp uploads
+*.tmp
